@@ -12,7 +12,7 @@ namespace Bujor_Paul_Lab2.Models
         [Display(Name = "Last Name")]
         public string LastName { get; set; }
 
-        [Display(Name = "Author")]
+        [Display(Name = "Full Name")]
         public string FullName => FirstName + " " + LastName;
 
         [ScaffoldColumn(false)]
