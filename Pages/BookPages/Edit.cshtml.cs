@@ -1,12 +1,11 @@
 using Bujor_Paul_Lab2.Models;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 
 namespace Bujor_Paul_Lab2.Pages.BookPages;
 
-public class EditModel : PageModel
+public class EditModel : BookCategoriesPageModel
 {
     private readonly Bujor_Paul_Lab2Context _context;
 
@@ -20,62 +19,72 @@ public class EditModel : PageModel
 
     public async Task<IActionResult> OnGetAsync(int? id)
     {
-        if (id is null)
+        if (id == null)
         {
             return NotFound();
         }
 
-        var book = await _context.Book.FirstOrDefaultAsync(m => m.ID == id);
-        if (book is null)
+        Book = await _context.Book
+            .Include(b => b.Author)
+            .Include(b => b.Publisher)
+            .Include(b => b.BookCategories).ThenInclude(b => b.Category)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(m => m.ID == id);
+
+        if (Book == null)
         {
             return NotFound();
         }
-        Book = book;
+
+        // fills the checkbox list from AssignedCategoryData
+        PopulateAssignedCategoryData(_context, Book);
+        PopulateDropDowns();
+
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostAsync(int? id, string[] selectedCategories)
+    {
+        if (id == null)
+        {
+            return NotFound();
+        }
+
+        var bookToUpdate = await _context.Book
+            .Include(i => i.Author)
+            .Include(i => i.Publisher)
+            .Include(i => i.BookCategories)
+                .ThenInclude(i => i.Category)
+            .FirstOrDefaultAsync(s => s.ID == id);
+
+        if (bookToUpdate == null)
+        {
+            return NotFound();
+        }
+
+        if (await TryUpdateModelAsync<Book>(
+            bookToUpdate,
+            "Book",
+            i => i.Title, i => i.AuthorID,
+            i => i.Price, i => i.PublishingDate, i => i.PublisherID))
+        {
+            // applies the checkbox choices to the book's categories
+            UpdateBookCategories(_context, selectedCategories, bookToUpdate);
+            await _context.SaveChangesAsync();
+            return RedirectToPage("./Index");
+        }
+
+        UpdateBookCategories(_context, selectedCategories, bookToUpdate);
+        PopulateAssignedCategoryData(_context, bookToUpdate);
         PopulateDropDowns();
         return Page();
     }
 
-    // To protect from overposting attacks, enable the specific properties you want to bind to.
-    // For more details, see https://aka.ms/RazorPagesCRUD.
-    public async Task<IActionResult> OnPostAsync()
-    {
-        if (!ModelState.IsValid)
-        {
-            PopulateDropDowns();
-            return Page();
-        }
-
-        _context.Attach(Book).State = EntityState.Modified;
-
-        try
-        {
-            await _context.SaveChangesAsync();
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            if (!BookExists(Book.ID))
-            {
-                return NotFound();
-            }
-            else
-            {
-                throw;
-            }
-        }
-
-        return RedirectToPage("./Index");
-    }
-
     private void PopulateDropDowns()
     {
-        ViewData["PublisherID"] = new SelectList(_context.Set<Publisher>(), "ID", "PublisherName");
         ViewData["AuthorID"] = new SelectList(
-            _context.Set<Author>().OrderBy(a => a.LastName).ThenBy(a => a.FirstName).ToList(),
+            _context.Author.OrderBy(a => a.LastName).ThenBy(a => a.FirstName).ToList(),
             "ID", "FullName");
-    }
-
-    private bool BookExists(int id)
-    {
-        return _context.Book.Any(e => e.ID == id);
+        ViewData["PublisherID"] = new SelectList(_context.Publisher, "ID", "PublisherName");
     }
 }
